@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SBD Crew — Interactive iOS & Android Phone Emulator</title>
+<style>
+  :root {
+    --studio-bg: #0f172a;
+    --canvas: #f4f5f7;
+    --surface: #ffffff;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --emerald: #059669;
+    --emerald-soft: #dcfce7;
+    --emerald-dark: #065f46;
+    --cobalt: #2563eb;
+    --cobalt-soft: #eff6ff;
+    --gold: #d97706;
+    --gold-soft: #fef3c7;
+    --gold-dark: #92400e;
+    --crimson: #dc2626;
+    --crimson-soft: #fef2f2;
+    --purple: #7e22ce;
+    --purple-soft: #f3e8ff;
+  }
+  .dark-app {
+    --canvas: #0b1120;
+    --surface: #111827;
+    --border: #1f2937;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --emerald-soft: rgba(5, 150, 105, 0.22);
+    --emerald-dark: #a7f3d0;
+    --cobalt-soft: rgba(37, 99, 235, 0.22);
+    --gold-soft: rgba(217, 119, 6, 0.22);
+    --gold-dark: #fde68a;
+    --crimson-soft: rgba(220, 38, 38, 0.22);
+    --purple-soft: rgba(126, 34, 206, 0.24);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, sans-serif; }
+  body {
+    background: radial-gradient(circle at top, #1e293b 0%, #0b1120 70%);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 16px 36px;
+    color: #f8fafc;
+  }
+
+  /* Emulator Toolbar */
+  .emu-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 20px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    padding: 10px 16px;
+    border-radius: 16px;
+    backdrop-filter: blur(12px);
+  }
+  .emu-title { font-weight: 800; font-size: 14px; letter-spacing: 0.3px; margin-right: 6px; color: #fff; }
+  .emu-pill-group { display: inline-flex; background: rgba(0,0,0,0.35); border-radius: 999px; padding: 3px; gap: 2px; }
+  .emu-pill-group button {
+    border: none; background: transparent; color: #94a3b8; font-size: 12px; font-weight: 700;
+    padding: 6px 12px; border-radius: 999px; cursor: pointer; transition: all 0.15s;
+  }
+  .emu-pill-group button.active { background: #2563eb; color: #fff; }
+  .emu-select {
+    background: rgba(0,0,0,0.35); color: #fff; border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .emu-select option { background: #0f172a; color: #fff; }
+
+  /* Matte Titanium Device Frame */
+  .device-frame {
+    width: 393px;
+    height: 820px;
+    background: #1c1c1e;
+    border-radius: 54px;
+    padding: 12px;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.65), inset 0 0 0 2px #475569;
+    position: relative;
+    transition: border-radius 0.25s ease;
+  }
+  .device-frame.android { border-radius: 40px; }
+
+  .device-screen {
+    width: 100%;
+    height: 100%;
+    background: var(--canvas);
+    color: var(--text);
+    border-radius: 42px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    transition: background 0.2s, color 0.2s, border-radius 0.25s;
+  }
+  .device-frame.android .device-screen { border-radius: 30px; }
+
+  /* Status Bar */
+  .status-bar {
+    height: 44px;
+    padding: 12px 24px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+    background: var(--surface);
+    position: relative;
+    flex-shrink: 0;
+    z-index: 20;
+  }
+  .status-bar.login-status { background: #0f172a; color: #fff; }
+  .dynamic-island {
+    position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+    width: 112px; height: 28px; background: #000; border-radius: 999px;
+  }
+  .device-frame.android .dynamic-island {
+    width: 14px; height: 14px; top: 14px; border-radius: 50%;
+  }
+
+  /* App Top Bar */
+  .app-topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .avatar {
+    width: 32px; height: 32px; border-radius: 50%; background: #0f172a; color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; flex-shrink: 0;
+  }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--canvas); color: var(--text); display: flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .icon-btn.active { background: var(--cobalt-soft); color: var(--cobalt); border-color: rgba(37,99,235,0.4); }
+
+  /* Route Strip */
+  .route-strip {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 7px 12px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    flex-shrink: 0;
+  }
+  .route-strip::-webkit-scrollbar { display: none; }
+  .r-chip {
+    flex-shrink: 0; padding: 4px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    border: 1px solid var(--border); background: var(--canvas); color: var(--muted); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .r-chip.current { background: var(--cobalt); color: #fff; border-color: var(--cobalt); font-weight: 800; }
+  .r-chip.done { background: var(--emerald-soft); color: var(--emerald); border-color: rgba(5,150,105,0.4); }
+
+  /* Contextual Banners */
+  .banner {
+    padding: 8px 14px; font-size: 12px; font-weight: 700; display: flex;
+    align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0;
+  }
+  .banner.gold { background: var(--gold-soft); color: var(--gold-dark); }
+  .banner.dark { background: #0f172a; color: #fff; }
+  .banner button { border: none; background: transparent; color: inherit; font-weight: 800; cursor: pointer; text-decoration: underline; font-size: 11.5px; }
+
+  /* Scrollable App Content */
+  .app-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    scrollbar-width: thin;
+  }
+
+  /* Cards & Buttons */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .big-btn {
+    width: 100%; height: 58px; border: none; border-radius: 16px; color: #fff;
+    font-size: 16px; font-weight: 800; cursor: pointer; display: flex; align-items: center;
+    justify-content: center; gap: 8px; transition: transform 0.1s, opacity 0.15s;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+  }
+  .big-btn:active { transform: scale(0.98); }
+  .big-btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+  .big-btn.emerald { background: var(--emerald); }
+  .big-btn.cobalt { background: var(--cobalt); }
+  .big-btn.gold { background: var(--gold); }
+  .big-btn.obsidian { background: #0f172a; }
+  .big-btn.crimson { background: var(--crimson); }
+
+  .check-row {
+    width: 100%; min-height: 60px; padding: 12px 14px; border-radius: 16px;
+    border: 1.2px solid var(--border); background: var(--surface); color: var(--text);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 9px; cursor: pointer; text-align: left; transition: all 0.15s;
+  }
+  .check-row.checked { background: var(--emerald-soft); border-color: var(--emerald); border-width: 1.8px; }
+  .check-box {
+    width: 28px; height: 28px; border-radius: 9px; border: 2px solid #94a3b8;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: transparent;
+  }
+  .check-row.checked .check-box { background: var(--emerald); border-color: var(--emerald); color: #fff; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px;
+    border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.2px;
+  }
+  .badge.emerald { background: var(--emerald-soft); color: var(--emerald-dark); }
+  .badge.cobalt { background: var(--cobalt-soft); color: var(--cobalt); }
+  .badge.gold { background: var(--gold-soft); color: var(--gold-dark); }
+  .badge.purple { background: var(--purple-soft); color: var(--purple); }
+
+  /* Sticky Bottom Bar */
+  .bottom-bar {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 10px 14px 20px;
+    display: flex;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .dock-btn {
+    flex: 1; height: 46px; border-radius: 14px; font-size: 13.5px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
+    border: 1.5px solid var(--border); background: var(--surface); color: var(--text);
+  }
+  .dock-btn.danger { background: var(--crimson-soft); color: var(--crimson); border-color: rgba(220,38,38,0.35); }
+
+  /* Home Indicator */
+  .home-indicator {
+    position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%);
+    width: 120px; height: 4px; border-radius: 999px; background: rgba(148,163,184,0.55); z-index: 50;
+  }
+
+  /* Bottom Sheet Modal inside Device */
+  .sheet-backdrop {
+    position: absolute; inset: 0; background: rgba(15,23,42,0.65); z-index: 40;
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  .sheet-backdrop.hidden { display: none; }
+  .sheet-card {
+    width: 100%; background: var(--surface); color: var(--text);
+    border-radius: 24px 24px 0 0; padding: 12px 18px 26px; max-height: 82%; overflow-y: auto;
+  }
+  .sheet-handle { width: 38px; height: 4px; background: #cbd5e1; border-radius: 999px; margin: 0 auto 14px; }
+  .sheet-item {
+    width: 100%; padding: 12px 10px; border: none; background: transparent; color: var(--text);
+    display: flex; align-items: center; gap: 12px; font-size: 14.5px; font-weight: 700;
+    border-radius: 12px; cursor: pointer; text-align: left;
+  }
+  .sheet-item:hover { background: var(--canvas); }
+  .pill-tag {
+    padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--canvas); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .pill-tag.active { background: var(--crimson); color: #fff; border-color: var(--crimson); }
+  .input {
+    width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--canvas); color: var(--text); font-size: 14px; margin-bottom: 12px;
+  }
+  .toast {
+    position: absolute; bottom: 82px; left: 16px; right: 16px; background: #0f172a; color: #fff;
+    padding: 11px 14px; border-radius: 12px; font-size: 13px; font-weight: 600; z-index: 60;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s; text-align: center;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- Emulator Controls -->
+<div class="emu-bar">
+  <span class="emu-title">SBD Crew Emulator</span>
+  <div class="emu-pill-group">
+    <button id="btn-ios" class="active" onclick="setPlatform('ios')">iPhone 16 Pro</button>
+    <button id="btn-android" onclick="setPlatform('android')">Pixel 9 Pro</button>
+  </div>
+  <div class="emu-pill-group">
+    <button id="btn-light" class="active" onclick="setTheme(false)">Sunlight</button>
+    <button id="btn-dark" onclick="setTheme(true)">Night</button>
+  </div>
+  <select id="screen-jump" class="emu-select" onchange="jumpScreen(this.value)">
+    <option value="login">1. Crew Sign In</option>
+    <option value="home">2. Active Shift Home</option>
+    <option value="dayOverview">3. Day Overview</option>
+    <option value="loadTruck">4. Load the Truck</option>
+    <option value="checklist1">5. Checklist 1 (Depart)</option>
+    <option value="pickupFlow">6. Property Pickup</option>
+    <option value="drive">7. Drive & Speed Lock</option>
+    <option value="arrive">8. Checklist 2 (Keysafe)</option>
+    <option value="rooms">9. Rooms & Placement</option>
+    <option value="camera">10. Guided Camera</option>
+    <option value="leave">11. Checklist 3 (Leave)</option>
+    <option value="endOfDay">12. End of Day</option>
+  </select>
+</div>
+
+<!-- Device Frame -->
+<div id="device" class="device-frame">
+  <div id="screen-root" class="device-screen">
+    <div id="status-bar" class="status-bar login-status">
+      <span>9:41</span>
+      <div class="dynamic-island"></div>
+      <span style="display:flex;gap:5px;align-items:center;">5G · 94%</span>
+    </div>
+    <div id="app-mount" style="display:flex;flex-direction:column;flex:1;min-height:0;"></div>
+    <div id="sheet-backdrop" class="sheet-backdrop hidden" onclick="if(event.target===this) closeSheet()">
+      <div id="sheet-card" class="sheet-card"></div>
+    </div>
+    <div id="toast" class="toast"></div>
+    <div class="home-indicator"></div>
+  </div>
+</div>
+
+<script>
+const ICONS = {
+  truck: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 3h15v13H1z"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>`,
+  cal: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
+  home: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>`,
+  menu: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>`,
+  phone: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
+  alert: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg>`,
+  check: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg>`,
+  cam: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`,
+  nav: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>`,
+  lock: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+  arrow: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M13 5l7 7-7 7"/></svg>`
+};
+
+const state = {
+  screen: 'login',
+  dark: false,
+  offline: false,
+  tomorrow: false,
+  leader: true,
+  speedLock: false,
+  passengerUnlocked: false,
+  selectedBay: 'All',
+  selectedRoom: 'Living Room',
+  camIdx: 0,
+  leftWarehouse: false,
+  truckReturnPhoto: false,
+  shiftEnd: null,
+  cl1: { load_secured: false, truck_photo: false, equipment: false, truck_check: false, access: false },
+  warehouse: [
+    { id: 'w1', name: 'Boucle 3-Seater Sofa (Ivory)', bay: 'Bay A', stop: 'Stop 2 · Toorak', req: 1, loaded: 1 },
+    { id: 'w2', name: 'Solid Oak Dining Chairs', bay: 'Bay A', stop: 'Stop 1 · Brighton', req: 4, loaded: 2 },
+    { id: 'w3', name: 'Travertine Coffee Table', bay: 'Bay B', stop: 'Stop 1 · Brighton', req: 1, loaded: 0 },
+    { id: 'w4', name: 'King Upholstered Bed Frame', bay: 'Bay B', stop: 'Stop 1 · Brighton', req: 1, loaded: 0 },
+    { id: 'w5', name: 'Linen Accent Armchairs', bay: 'Bay C', stop: 'Stop 1 · Brighton', req: 2, loaded: 0 },
+  ],
+  pickup: {
+    address: '14 Church St, Hawthorn', contact: 'Artisan Rugs Studio', arrived: false, done: false,
+    items: [
+      { id: 'pi1', name: 'Handwoven Wool Rug (3x4m)', qty: 1, collected: false },
+      { id: 'pi2', name: 'Framed Canvas Artwork Set', qty: 2, collected: false }
+    ]
+  },
+  stop: {
+    address: '42 Bayside Rd, Brighton', suburb: 'Brighton', client: 'Sarah Mitchell', type: 'Install',
+    eta: '10:15 AM', keysafe: '4 8 2 9', instructions: 'Front gate lockbox on left brick pillar. Alarm disarmed.',
+    arrived: false, gotIn: false, preDmg: false, parked: false, departed: false, step: 'drive',
+    items: [
+      { id: 'r1', room: 'Living Room', name: 'Boucle 3-Seater Sofa', note: 'Center facing bay window', placed: false },
+      { id: 'r2', room: 'Living Room', name: 'Travertine Coffee Table', note: 'Place on wool rug', placed: false },
+      { id: 'r3', room: 'Living Room', name: 'Linen Accent Armchairs (x2)', note: 'Angle toward fireplace', placed: false },
+      { id: 'r4', room: 'Master Suite', name: 'King Upholstered Bed Frame', note: 'Against north feature wall', placed: false },
+      { id: 'r5', room: 'Dining', name: 'Solid Oak Dining Chairs (x4)', note: 'Pair around marble table', placed: false },
+    ],
+    photos: { 'Living Room': false, 'Master Suite': false, 'Dining': false },
+    cl3: { keys: false, lights: false, doors: false, tidy: false }
+  },
+  problems: [{ type: 'Tight fit on truck', note: 'Dining chairs stacked upright in Bay A.', status: 'Seen by Dispatch' }]
+};
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(window._t);
+  window._t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function setPlatform(p) {
+  document.getElementById('device').classList.toggle('android', p === 'android');
+  document.getElementById('btn-ios').classList.toggle('active', p === 'ios');
+  document.getElementById('btn-android').classList.toggle('active', p === 'android');
+}
+
+function setTheme(dark) {
+  state.dark = dark;
+  document.getElementById('screen-root').classList.toggle('dark-app', dark);
+  document.getElementById('btn-light').classList.toggle('active', !dark);
+  document.getElementById('btn-dark').classList.toggle('active', dark);
+  render();
+}
+
+function jumpScreen(val) {
+  if (['drive','arrive','rooms','camera','leave'].includes(val)) {
+    state.screen = 'stopFlow';
+    state.stop.step = val;
+  } else {
+    state.screen = val;
+  }
+  render();
+}
+
+function go(scr) {
+  state.screen = scr;
+  document.getElementById('screen-jump').value = scr === 'stopFlow' ? state.stop.step : scr;
+  render();
+}
+
+function progressPct() {
+  if (state.shiftEnd) return 100;
+  const total = state.warehouse.length + 1 + state.pickup.items.length + state.stop.items.length + 1;
+  let done = state.warehouse.filter(w => w.loaded >= w.req).length;
+  if (state.leftWarehouse) done++;
+  done += state.pickup.items.filter(i => i.collected).length;
+  done += state.stop.items.filter(i => i.placed).length;
+  if (state.stop.departed) done++;
+  return Math.min(99, Math.round((done / total) * 100));
+}
+
+function ringSvg(pct, color = '#2563eb', textColor = 'var(--text)') {
+  const r = 28, c = 2 * Math.PI * r, off = c * (1 - pct / 100);
+  return `<svg width="68" height="68" viewBox="0 0 68 68">
+    <circle cx="34" cy="34" r="${r}" fill="none" stroke="var(--border)" stroke-width="6"/>
+    <circle cx="34" cy="34" r="${r}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round"
+      stroke-dasharray="${c}" stroke-dashoffset="${off}" transform="rotate(-90 34 34)"/>
+    <text x="34" y="39" text-anchor="middle" font-size="14" font-weight="800" fill="${textColor}">${pct}%</text>
+  </svg>`;
+}
+
+function render() {
+  const prevBody = document.querySelector('.app-body');
+  const prevScroll = prevBody ? prevBody.scrollTop : 0;
+  const screenKey = state.screen + '|' + state.stop.step;
+  const sameScreen = window._lastPreviewScreen === screenKey;
+  window._lastPreviewScreen = screenKey;
+  const mount = document.getElementById('app-mount');
+  const sb = document.getElementById('status-bar');
+  sb.classList.toggle('login-status', state.screen === 'login');
+
+  if (state.screen === 'login') {
+    mount.innerHTML = `
+      <div style="background:#0f172a;color:#fff;padding:34px 24px 36px;text-align:center;">
+        <div style="width:62px;height:62px;margin:0 auto 14px;border-radius:18px;background:#1e293b;border:1.5px solid rgba(255,255,255,0.18);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;letter-spacing:1.2px;">SBD</div>
+        <div style="font-size:22px;font-weight:800;letter-spacing:-0.4px;">Sales by Design · Crew</div>
+        <div style="font-size:13.5px;color:rgba(255,255,255,0.65);margin-top:4px;">One screen, one job, one big button</div>
+      </div>
+      <div style="flex:1;background:var(--surface);border-radius:28px 28px 0 0;margin-top:-18px;padding:26px 22px;">
+        <div style="font-size:19px;font-weight:800;margin-bottom:4px;">Crew Sign In</div>
+        <div style="font-size:13px;color:var(--muted);margin-bottom:20px;">Access today's assigned truck run</div>
+        <label style="font-size:12px;font-weight:700;display:block;margin-bottom:5px;">Email Address</label>
+        <input class="input" value="jake@salesbydesign.com.au">
+        <label style="font-size:12px;font-weight:700;display:block;margin-bottom:5px;">Password</label>
+        <input class="input" type="password" value="password123">
+        <button class="big-btn emerald" style="margin-top:8px;" onclick="go('home')">Sign In ${ICONS.arrow}</button>
+        <button onclick="go('home')" style="width:100%;margin-top:14px;background:none;border:none;color:var(--cobalt);font-weight:700;font-size:13px;cursor:pointer;">Quick Sign In with Face ID / Biometrics</button>
+      </div>`;
+    return;
+  }
+
+  let bodyHtml = '';
+  const allLoaded = state.warehouse.every(w => w.loaded >= w.req);
+
+  if (state.screen === 'home') {
+    const pct = progressPct();
+    let cta = { label: 'Start Loading Truck', sub: 'Load items in reverse stop order', tone: 'emerald', fn: "go('loadTruck')" };
+    if (state.shiftEnd) cta = { label: 'Shift Complete — View Summary', sub: 'All jobs completed · Clocked out ' + state.shiftEnd, tone: 'emerald', fn: "go('dayOverview')" };
+    else if (allLoaded && !state.leftWarehouse) cta = { label: 'Complete Checklist 1', sub: 'Verify straps, truck photo & access', tone: 'gold', fn: "go('checklist1')" };
+    else if (state.leftWarehouse && !state.pickup.done) cta = { label: 'Continue Pickup Stop', sub: state.pickup.address, tone: 'cobalt', fn: "go('pickupFlow')" };
+    else if (state.pickup.done && !state.stop.departed) cta = { label: 'Drive to Brighton', sub: state.stop.address + ' · ETA ' + state.stop.eta, tone: 'cobalt', fn: "go('stopFlow')" };
+    else if (state.stop.departed) cta = { label: 'End Shift & Truck Return', sub: 'Take final return photo to clock out', tone: 'emerald', fn: "go('endOfDay')" };
+
+    bodyHtml = `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px;">
+          <div>
+            <div style="font-size:11px;font-weight:800;color:var(--muted);letter-spacing:0.6px;">${state.tomorrow ? 'FRI 4 DEC · TOMORROW' : 'THU 3 DEC · TODAY'}</div>
+            <div style="font-size:16px;font-weight:800;display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--text);">${ICONS.truck} Truck 04 (SBD-402)</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">2 jobs · 1 pickup · Jake, Sam</div>
+          </div>
+          ${ringSvg(pct, state.shiftEnd ? '#059669' : '#2563eb')}
+        </div>
+        <button class="big-btn ${cta.tone}" onclick="${cta.fn}">${cta.label} ${ICONS.arrow}</button>
+        <div style="text-align:center;font-size:12.5px;color:var(--muted);font-weight:600;margin-top:9px;">${cta.sub}</div>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:center;gap:16px;">
+          <button onclick="go('dayOverview')" style="background:none;border:none;color:var(--cobalt);font-weight:700;font-size:12.5px;cursor:pointer;">Day Overview</button>
+          <button onclick="state.tomorrow=!state.tomorrow;render()" style="background:none;border:none;color:var(--cobalt);font-weight:700;font-size:12.5px;cursor:pointer;">${state.tomorrow ? 'Back to Today' : "Tomorrow's Run"}</button>
+        </div>
+      </div>
+      <div class="card">
+        <div style="font-size:11px;font-weight:800;color:var(--muted);letter-spacing:0.6px;margin-bottom:10px;">DISPATCH ISSUE STATUS</div>
+        ${state.problems.map(p => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;">
+            <div>
+              <div style="font-size:13px;font-weight:700;">${p.type}</div>
+              <div style="font-size:11.5px;color:var(--muted);">${p.note}</div>
+            </div>
+            <span class="badge ${p.status==='Seen by Dispatch'?'emerald':'gold'}">${p.status}</span>
+          </div>`).join('')}
+      </div>`;
+  }
+
+  else if (state.screen === 'dayOverview') {
+    bodyHtml = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div><div style="font-size:11px;font-weight:800;color:var(--cobalt);">DAY OVERVIEW</div><div style="font-size:19px;font-weight:800;">Route & Capacity</div></div>
+        <button class="icon-btn" style="width:auto;padding:0 12px;font-size:12px;font-weight:700;" onclick="go('home')">Back</button>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:800;margin-bottom:8px;"><span>Truck Space</span><span style="color:var(--muted);">75% Full</span></div>
+        <div style="height:9px;border-radius:999px;background:var(--border);overflow:hidden;display:flex;">
+          <div style="width:50%;background:var(--cobalt);"></div><div style="width:25%;background:var(--emerald);"></div>
+        </div>
+      </div>
+      <div class="card">
+        <span class="badge purple">PROPERTY PICKUP</span>
+        <div style="font-size:15px;font-weight:800;margin-top:6px;">${state.pickup.address}</div>
+        <div style="font-size:12px;color:var(--muted);">${state.pickup.contact} · 2 items</div>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;"><span class="badge cobalt">STOP #1 · INSTALL</span><span style="font-size:12px;color:var(--muted);font-weight:700;">ETA 10:15 AM</span></div>
+        <div style="font-size:16px;font-weight:800;margin-top:8px;">42 Bayside Rd, Brighton</div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">Sarah Mitchell · 5 items · 3 rooms · Keysafe (hidden)</div>
+      </div>
+      <button class="big-btn emerald" onclick="go('loadTruck')">Start Loading Truck ${ICONS.arrow}</button>`;
+  }
+
+  else if (state.screen === 'loadTruck') {
+    const bays = ['All','Bay A','Bay B','Bay C'];
+    const list = state.selectedBay === 'All' ? state.warehouse : state.warehouse.filter(w => w.bay === state.selectedBay);
+    const rem = state.warehouse.filter(w => w.loaded < w.req).length;
+    bodyHtml = `
+      <div style="font-size:11px;font-weight:800;color:var(--emerald);">WAREHOUSE LOAD-OUT</div>
+      <div style="font-size:19px;font-weight:800;margin-bottom:4px;">Load the Truck</div>
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">Reverse stop order. Tap each item to increment loaded count.</div>
+      <div style="display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;">
+        ${bays.map(b => `<button class="r-chip ${state.selectedBay===b?'current':''}" onclick="state.selectedBay='${b}';render()">${b}</button>`).join('')}
+      </div>
+      ${list.map(w => {
+        const done = w.loaded >= w.req, part = w.loaded > 0 && !done;
+        return `<button class="check-row ${done?'checked':''}" style="${part?'background:var(--gold-soft);border-color:var(--gold);':''}" onclick="tapWh('${w.id}')">
+          <div><div style="font-size:14.5px;font-weight:800;">${w.name}</div><div style="font-size:11.5px;color:var(--muted);">${w.bay} · ${w.stop}</div></div>
+          <span style="padding:6px 10px;border-radius:10px;font-size:12.5px;font-weight:800;color:#fff;background:${done?'var(--emerald)':part?'var(--gold)':'#0f172a'};">${w.loaded}/${w.req}</span>
+        </button>`;
+      }).join('')}
+      <button class="big-btn ${rem>0?'gold':'emerald'}" style="margin-top:8px;" onclick="${rem===0?"go('checklist1')":"state.selectedBay='All';render()"}">
+        ${rem>0 ? `${rem} item${rem===1?'':'s'} left to load` : `All Loaded — Checklist 1 ${ICONS.arrow}`}
+      </button>`;
+  }
+
+  else if (state.screen === 'checklist1') {
+    const left = Object.values(state.cl1).filter(v => !v).length;
+    const rows = [
+      ['load_secured','Load is secured','Straps on, fragile pieces blanketed'],
+      ['truck_photo','Photo of loaded truck (Required)', state.cl1.truck_photo ? 'Photo saved & verified' : 'Tap to capture camera photo'],
+      ['equipment','Equipment on board','Trolley, blankets, straps, cleaning kit'],
+      ['truck_check','Truck safety check','Fuel, tyres, lights, no new damage'],
+      ['access','Access details reviewed','Keysafe codes hidden until on-site']
+    ];
+    bodyHtml = `
+      <div style="font-size:11px;font-weight:800;color:var(--emerald);">CHECKLIST 1 OF 3</div>
+      <div style="font-size:19px;font-weight:800;margin-bottom:12px;">Leaving the Warehouse</div>
+      ${rows.map(([k,t,s]) => `<button class="check-row ${state.cl1[k]?'checked':''}" onclick="state.cl1['${k}']=!state.cl1['${k}'];render()">
+        <div><div style="font-size:14.5px;font-weight:800;">${t}</div><div style="font-size:12px;color:var(--muted);">${s}</div></div>
+        <div class="check-box">${ICONS.check}</div>
+      </button>`).join('')}
+      <button class="big-btn ${left>0?'gold':'emerald'}" ${left>0?'disabled':''} onclick="state.leftWarehouse=true;go('pickupFlow')">
+        ${left>0 ? `${left} checks remaining` : `Leave Warehouse ${ICONS.arrow}`}
+      </button>`;
+  }
+
+  else if (state.screen === 'pickupFlow') {
+    const pk = state.pickup;
+    bodyHtml = `
+      <span class="badge purple">SUPPLIER / PROPERTY PICKUP</span>
+      <div class="card" style="margin-top:10px;border-color:var(--purple);">
+        <div style="font-size:18px;font-weight:800;">${pk.address}</div>
+        <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">${pk.contact}</div>
+        ${pk.items.map(i => `<button class="check-row ${i.collected?'checked':''}" onclick="tapPk('${i.id}')">
+          <div><div style="font-size:14px;font-weight:800;">${i.name}</div><div style="font-size:12px;color:var(--muted);">Qty: ${i.qty}</div></div>
+          <div class="check-box">${ICONS.check}</div>
+        </button>`).join('')}
+        ${!pk.arrived
+          ? `<button class="big-btn emerald" onclick="state.pickup.arrived=true;render()">I've Arrived at Pickup</button>`
+          : `<button class="big-btn emerald" onclick="state.pickup.done=true;go('stopFlow')">Pickup Complete — Drive to Job ${ICONS.arrow}</button>`}
+      </div>`;
+  }
+
+  else if (state.screen === 'stopFlow') {
+    const s = state.stop;
+    if (s.step === 'drive') {
+      const locked = state.speedLock && !state.passengerUnlocked;
+      bodyHtml = `
+        <div style="display:flex;justify-content:space-between;margin-bottom:10px;">
+          <span class="badge cobalt">JOB 1 OF 2 · DRIVE</span>
+          <span class="badge gold">ETA ${s.eta}</span>
+        </div>
+        <div class="card" style="border-color:var(--cobalt);">
+          <div style="font-size:19px;font-weight:800;">${s.address}</div>
+          <div style="font-size:13px;color:var(--muted);margin:3px 0 14px;">${s.type} · ${s.client}</div>
+          <div style="display:flex;gap:8px;margin-bottom:14px;">
+            <button class="dock-btn" style="background:var(--cobalt);color:#fff;border:none;" onclick="toast('Launching Apple / Google Maps...')">${ICONS.nav} Navigate</button>
+            <button class="dock-btn" onclick="toast('Calling Sarah Mitchell...')">${ICONS.phone} Call Client</button>
+          </div>
+          <div style="padding:10px 12px;border-radius:12px;background:var(--cobalt-soft);font-size:12.5px;font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:6px;">
+            ${ICONS.lock} Keysafe on file — code revealed on arrival
+          </div>
+          ${locked ? `
+            <div style="padding:14px;border-radius:14px;background:var(--gold-soft);border:1.5px solid var(--gold);text-align:center;">
+              <div style="font-weight:800;font-size:13.5px;color:var(--gold-dark);margin-bottom:8px;">Vehicle in Motion — Safety Lock Active (R6)</div>
+              <button class="dock-btn" style="width:100%;" onclick="state.passengerUnlocked=true;render()">I am a passenger — Unlock</button>
+            </div>
+          ` : `<button class="big-btn emerald" onclick="state.stop.arrived=true;state.stop.step='arrive';go('stopFlow')">I've Arrived at Brighton</button>`}
+          <button onclick="state.speedLock=!state.speedLock;state.passengerUnlocked=false;render()" style="width:100%;margin-top:10px;background:none;border:none;color:var(--cobalt);font-size:12px;font-weight:700;cursor:pointer;">
+            ${state.speedLock ? 'Demo: Stop Vehicle' : 'Demo: Test Speed Lock (R6)'}
+          </button>
+        </div>`;
+    } else if (s.step === 'arrive') {
+      const ok = s.gotIn && s.preDmg && s.parked;
+      bodyHtml = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div><div style="font-size:11px;font-weight:800;color:var(--cobalt);">CHECKLIST 2 OF 3 · ARRIVING</div><div style="font-size:19px;font-weight:800;">Brighton</div></div>
+          <span class="badge emerald">On-Site 10:12</span>
+        </div>
+        <div style="padding:16px;border-radius:18px;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;margin-bottom:12px;">
+          <div style="font-size:10.5px;font-weight:800;opacity:0.8;letter-spacing:0.8px;">FULL ACCESS · VISIBLE ON-SITE ONLY</div>
+          <div style="font-size:28px;font-weight:900;letter-spacing:4px;margin:6px 0;">${s.keysafe}</div>
+          <div style="font-size:12.5px;opacity:0.9;">${s.instructions}</div>
+        </div>
+        <button class="check-row ${s.gotIn?'checked':''}" onclick="state.stop.gotIn=!state.stop.gotIn;render()">
+          <div><div style="font-size:14px;font-weight:800;">Did we get into the property?</div><div style="font-size:12px;color:var(--muted);">Tap to confirm entry</div></div>
+          <div class="check-box">${ICONS.check}</div>
+        </button>
+        <button class="check-row ${s.preDmg?'checked':''}" onclick="state.stop.preDmg=!state.stop.preDmg;render()">
+          <div><div style="font-size:14px;font-weight:800;">Pre-existing damage walk</div><div style="font-size:12px;color:var(--muted);">Tap to confirm or log damage</div></div>
+          <div class="check-box">${ICONS.check}</div>
+        </button>
+        <button class="check-row ${s.parked?'checked':''}" onclick="state.stop.parked=!state.stop.parked;render()">
+          <div><div style="font-size:14px;font-weight:800;">Truck parked safely</div><div style="font-size:12px;color:var(--muted);">Clear of driveways</div></div>
+          <div class="check-box">${ICONS.check}</div>
+        </button>
+        <button class="big-btn ${ok?'emerald':'gold'}" ${ok?'':'disabled'} onclick="state.stop.step='rooms';go('stopFlow')">Start Rooms & Placement ${ICONS.arrow}</button>`;
+    } else if (s.step === 'rooms') {
+      const rooms = ['Living Room','Master Suite','Dining'];
+      const list = s.items.filter(i => i.room === state.selectedRoom);
+      bodyHtml = `
+        <div style="font-size:11px;font-weight:800;color:var(--emerald);">ON-SITE EXECUTION</div>
+        <div style="font-size:19px;font-weight:800;margin-bottom:10px;">Rooms & Placement</div>
+        <div style="display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;">
+          ${rooms.map(r => `<button class="r-chip ${state.selectedRoom===r?'current':''}" onclick="state.selectedRoom='${r}';render()">${r}</button>`).join('')}
+        </div>
+        ${list.map(i => `<button class="check-row ${i.placed?'checked':''}" onclick="tapRoomItem('${i.id}')">
+          <div><div style="font-size:14.5px;font-weight:800;">${i.name}</div><div style="font-size:12px;color:var(--muted);">${i.note}</div></div>
+          <div class="check-box">${ICONS.check}</div>
+        </button>`).join('')}
+        <button class="big-btn emerald" style="margin-top:8px;" onclick="state.stop.step='camera';go('stopFlow')">${ICONS.cam} Take Completion Photos</button>`;
+    } else if (s.step === 'camera') {
+      const rooms = Object.keys(s.photos);
+      const r = rooms[state.camIdx];
+      const cap = s.photos[r];
+      bodyHtml = `
+        <div style="background:#0f172a;color:#fff;border-radius:22px;padding:18px;height:410px;display:flex;flex-direction:column;justify-content:space-between;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;">${r} · Photo ${state.camIdx+1} of ${rooms.length}</span>
+            <span style="font-size:12px;opacity:0.7;">HDR · Auto</span>
+          </div>
+          <div style="text-align:center;">
+            <div style="font-size:15px;font-weight:700;color:${cap?'#10b981':'#fff'};">${cap ? r + ' Captured ✓' : 'Frame ' + r + ' & Tap Shutter'}</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <button onclick="if(state.camIdx>0){state.camIdx--;render()}" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">‹</button>
+            <button onclick="state.stop.photos['${r}']=true;render()" style="width:64px;height:64px;border-radius:50%;border:4px solid #fff;background:${cap?'#059669':'#fff'};color:${cap?'#fff':'#0f172a'};cursor:pointer;display:flex;align-items:center;justify-content:center;">${cap?ICONS.check:ICONS.cam}</button>
+            <button onclick="if(state.camIdx<${rooms.length-1}){state.camIdx++;render()}" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">›</button>
+          </div>
+        </div>
+        <button class="big-btn emerald" onclick="state.stop.step='leave';go('stopFlow')">Next: Checklist 3 ${ICONS.arrow}</button>`;
+    } else {
+      const ok = Object.values(s.cl3).every(Boolean);
+      const rows = [['keys','All keys returned to keysafe'],['lights','Lights, AC & appliances off'],['doors','All doors and windows locked'],['tidy','Property clear & tidy']];
+      bodyHtml = `
+        <div style="font-size:11px;font-weight:800;color:var(--emerald);">CHECKLIST 3 OF 3 · DEPARTURE</div>
+        <div style="font-size:19px;font-weight:800;margin-bottom:12px;">Leave Brighton</div>
+        ${rows.map(([k,t]) => `<button class="check-row ${s.cl3[k]?'checked':''}" onclick="state.stop.cl3['${k}']=!state.stop.cl3['${k}'];render()">
+          <div style="font-size:14.5px;font-weight:800;">${t}</div>
+          <div class="check-box">${ICONS.check}</div>
+        </button>`).join('')}
+        <button class="big-btn ${ok?'emerald':'gold'}" ${ok?'':'disabled'} onclick="state.stop.departed=true;go('endOfDay')">Complete & Depart ${ICONS.arrow}</button>`;
+    }
+  }
+
+  else if (state.screen === 'endOfDay') {
+    bodyHtml = `
+      <div style="font-size:11px;font-weight:800;color:var(--emerald);">END OF DAY</div>
+      <div style="font-size:19px;font-weight:800;margin-bottom:12px;">Truck Return & Clock Out</div>
+      <div style="background:linear-gradient(135deg,#0f172a,#1e293b);color:#fff;border-radius:20px;padding:18px;display:flex;align-items:center;gap:14px;margin-bottom:14px;">
+        ${ringSvg(100, '#10b981', '#ffffff')}
+        <div><div style="font-size:17px;font-weight:800;">Shift Summary</div><div style="font-size:12.5px;opacity:0.75;margin-top:4px;">2 Jobs Completed<br>Started 07:30 AM</div></div>
+      </div>
+      <button class="check-row ${state.truckReturnPhoto?'checked':''}" onclick="state.truckReturnPhoto=!state.truckReturnPhoto;render()">
+        <div><div style="font-size:14.5px;font-weight:800;">Take Truck Return Photo</div><div style="font-size:12px;color:var(--muted);">${state.truckReturnPhoto?'Photo saved & verified':'Required before clocking out'}</div></div>
+        <div class="check-box">${ICONS.check}</div>
+      </button>
+      <button class="big-btn emerald" ${state.truckReturnPhoto?'':'disabled'} onclick="state.shiftEnd='03:15 PM';go('home')">End Shift & Clock Out</button>`;
+  }
+
+  mount.innerHTML = `
+    <div class="app-topbar">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+        <div class="avatar">JM</div>
+        <strong style="font-size:14.5px;font-weight:800;">Jake</strong>
+        ${state.leader ? `<span class="badge gold">Leader</span>` : ''}
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="icon-btn ${state.screen==='dayOverview'?'active':''}" onclick="go('dayOverview')" title="Day Overview">${ICONS.cal}</button>
+        <button class="icon-btn ${state.screen==='home'?'active':''}" onclick="go('home')" title="Home">${ICONS.home}</button>
+        <button class="icon-btn" onclick="openMoreSheet()" title="More">${ICONS.menu}</button>
+      </div>
+    </div>
+    <div class="route-strip">
+      <button class="r-chip ${['loadTruck','checklist1'].includes(state.screen)?'current':state.leftWarehouse?'done':''}" onclick="go('loadTruck')">Warehouse</button>
+      <span style="color:var(--muted);font-size:11px;">›</span>
+      <button class="r-chip ${state.screen==='pickupFlow'?'current':state.pickup.done?'done':''}" onclick="go('pickupFlow')">Pickup</button>
+      <span style="color:var(--muted);font-size:11px;">›</span>
+      <button class="r-chip ${state.screen==='stopFlow'?'current':state.stop.departed?'done':''}" onclick="go('stopFlow')">Brighton</button>
+      <span style="color:var(--muted);font-size:11px;">›</span>
+      <button class="r-chip ${state.screen==='endOfDay'?'current':state.shiftEnd?'done':''}" onclick="go('endOfDay')">Return</button>
+    </div>
+    ${state.tomorrow ? `<div class="banner gold"><span>Viewing Tomorrow — Read-Only</span><button onclick="state.tomorrow=false;render()">Back to Today</button></div>` : ''}
+    ${state.offline ? `<div class="banner dark"><span>Saved on phone — Offline Mode</span><button onclick="state.offline=false;render()">Go Online</button></div>` : ''}
+    <div class="app-body">${bodyHtml}</div>
+    <div class="bottom-bar">
+      <button class="dock-btn" onclick="toast('Calling Dispatch Office (0491 570 156)...')">${ICONS.phone} Call Office</button>
+      <button class="dock-btn danger" onclick="openProblemSheet()">${ICONS.alert} Report Issue</button>
+    </div>`;
+  const newBody = document.querySelector('.app-body');
+  if (newBody && sameScreen) newBody.scrollTop = prevScroll;
+}
+
+function tapWh(id) {
+  const w = state.warehouse.find(x => x.id === id);
+  w.loaded = w.loaded < w.req ? w.loaded + 1 : 0;
+  render();
+}
+function tapPk(id) {
+  const i = state.pickup.items.find(x => x.id === id);
+  i.collected = !i.collected;
+  render();
+}
+function tapRoomItem(id) {
+  const i = state.stop.items.find(x => x.id === id);
+  i.placed = !i.placed;
+  render();
+}
+
+function openMoreSheet() {
+  const card = document.getElementById('sheet-card');
+  card.innerHTML = `
+    <div class="sheet-handle"></div>
+    <div style="font-size:17px;font-weight:800;margin-bottom:10px;">More Options</div>
+    <button class="sheet-item" onclick="state.tomorrow=!state.tomorrow;closeSheet();render()">Tomorrow's Run (Read-Only)</button>
+    <button class="sheet-item" onclick="state.leader=!state.leader;closeSheet();render()">${state.leader?'Step Down as Truck Leader':'Take Over as Truck Leader'}</button>
+    <button class="sheet-item" onclick="setTheme(!state.dark);closeSheet()">${state.dark?'Switch to Sunlight Light Mode':'Switch to Night Dark Mode'}</button>
+    <button class="sheet-item" onclick="state.offline=!state.offline;closeSheet();render()">${state.offline?'Go Back Online':'Simulate Offline Mode'}</button>
+    <button class="sheet-item" style="color:var(--crimson);" onclick="closeSheet();go('login')">Sign Out</button>`;
+  document.getElementById('sheet-backdrop').classList.remove('hidden');
+}
+
+let selectedProb = 'Tight Fit';
+function openProblemSheet() {
+  const types = ['Tight Fit','Damaged','No Access','Missing Item','Vehicle Issue','Finished Early'];
+  const card = document.getElementById('sheet-card');
+  card.innerHTML = `
+    <div class="sheet-handle"></div>
+    <div style="font-size:17px;font-weight:800;color:var(--crimson);margin-bottom:12px;">Report an Issue</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+      ${types.map(t => `<button class="pill-tag ${selectedProb===t?'active':''}" onclick="selectedProb='${t}';openProblemSheet()">${t}</button>`).join('')}
+    </div>
+    <input id="prob-note" class="input" placeholder="Short note for Stylist & Dispatch...">
+    <button class="big-btn crimson" onclick="submitProb()">Send to Dispatch</button>`;
+  document.getElementById('sheet-backdrop').classList.remove('hidden');
+}
+
+function submitProb() {
+  const note = document.getElementById('prob-note').value.trim();
+  state.problems.unshift({ type: selectedProb, note: note || 'Reported from mobile app', status: state.offline ? 'Queued Offline' : 'Sent to Dispatch' });
+  closeSheet();
+  toast('Issue sent to Dispatch');
+  render();
+}
+
+function closeSheet() {
+  document.getElementById('sheet-backdrop').classList.add('hidden');
+}
+
+render();
+</script>
+</body>
+</html>
